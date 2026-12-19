@@ -1,0 +1,15 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap');
+
+body{font-family: 'Roboto', sans-serif !important;}
+ 
+
+.block {
+    flex: 0 50% ;
+    background: #fff;
+    box-shadow: 0 2px 4px 0 rgba(136, 144, 195, 0.2), 0 5px 15px 0 rgba(37, 44, 97, 0.15);
+    border-radius: 15px;
+    margin: 30px;
+    padding: 0px 30px;
+    overflow: hidden;
+  }
+

@@ -1,0 +1,82 @@
+/* -------TOOLTIP------ */
+.portal-tooltip {
+  position: fixed;
+  background: #111;
+  color: #fff;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  z-index: 999999;
+  pointer-events: none;
+
+  opacity: 0;
+  transition: all 0.2s ease;
+}
+
+/* SHOW STATE */
+.portal-tooltip.show {
+  opacity: 1;
+}
+
+/* ===== POSITIONING ===== */
+
+/* TOP */
+.portal-tooltip.top {
+  transform: translate(-50%, -100%);
+}
+
+/* BOTTOM */
+.portal-tooltip.bottom {
+  transform: translate(-50%, 0);
+}
+
+/* LEFT */
+.portal-tooltip.left {
+  transform: translate(-100%, -50%);
+}
+
+/* RIGHT */
+.portal-tooltip.right {
+  transform: translate(0, -50%);
+}
+
+/* COMMON ARROW BASE */
+.portal-tooltip::after {
+  content: "";
+  position: absolute;
+  border-width: 5px;
+  border-style: solid;
+}
+
+/* TOP arrow */
+.portal-tooltip.top::after {
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-color: var(--tooltip-bg) transparent transparent transparent;
+}
+
+/* BOTTOM arrow */
+.portal-tooltip.bottom::after {
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-color: transparent transparent var(--tooltip-bg) transparent;
+}
+
+/* LEFT arrow */
+.portal-tooltip.left::after {
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border-color: transparent transparent transparent var(--tooltip-bg);
+}
+
+/* RIGHT arrow */
+.portal-tooltip.right::after {
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border-color: transparent var(--tooltip-bg) transparent transparent;
+}
