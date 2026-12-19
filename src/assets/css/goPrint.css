@@ -1,0 +1,17 @@
+.page-break {
+    margin-top: 1rem;
+    display: block;
+    page-break-before: always;
+}
+
+@page  {
+    size: portrait !important;
+
+  }
+
+
+
+
+.page-portrait {
+    size: portrait;
+}
