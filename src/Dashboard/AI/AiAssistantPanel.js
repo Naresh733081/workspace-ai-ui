@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Highcharts from "highcharts";
 import HighchartsReact from "highcharts-react-official";
 import * as XLSX from "xlsx";
@@ -8,6 +8,8 @@ import {
   FiBarChart2,
   FiDownload,
   FiFileText,
+  FiMic,
+  FiMicOff,
   FiPieChart,
   FiTrendingUp,
 } from "react-icons/fi";
@@ -20,8 +22,45 @@ const titleCase = (value) =>
     .replace(/[_-]/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 const isObject = (value) => value !== null && typeof value === "object";
-const displayValue = (value) => {
+const temporalKey = /date|time|createdon|approvedon|paidon|payment/i;
+const displayTemporal = (value, key = "") => {
+  if (typeof value !== "string") return null;
+  const month = value.match(/^(\d{4})-(\d{2})$/);
+  if (month && (String(key).toLowerCase() === "category" || /month/i.test(key))) {
+    const monthName = new Date(2000, Number(month[2]) - 1, 1).toLocaleString(
+      "en-IN",
+      { month: "short" }
+    );
+    return `${month[1]}-${monthName}`;
+  }
+  if (!temporalKey.test(String(key)) || !/\d{4}-\d{2}-\d{2}/.test(value)) {
+    return null;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const hasTime = /T|\d{2}:\d{2}/.test(value);
+  return hasTime
+    ? parsed.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    })
+    : parsed.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+};
+const displayValue = (value, key = "") => {
   if (value === null || value === undefined || value === "") return "-";
+  const temporal = displayTemporal(value, key);
+  if (temporal) return temporal;
   if (typeof value === "number") return value.toLocaleString("en-IN");
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (isObject(value)) return JSON.stringify(value);
@@ -57,7 +96,7 @@ function DataTable({ rows }) {
           {rows.map((row, index) => (
             <tr key={index}>
               {columns.map((column) => (
-                <td key={column}>{displayValue(row?.[column])}</td>
+                <td key={column}>{displayValue(row?.[column], column)}</td>
               ))}
             </tr>
           ))}
@@ -103,7 +142,7 @@ function ExportActions({ rows, title }) {
     autoTable(doc, {
       head: [columns.map(titleCase)],
       body: exportRows.map((row) =>
-        columns.map((column) => displayValue(row[column]))
+        columns.map((column) => displayValue(row[column], column))
       ),
       startY: 18,
       styles: {
@@ -205,7 +244,7 @@ function Chart({ type, data }) {
       chartType === "pie"
         ? {}
         : {
-          categories: points.map((point) => displayValue(point.label)),
+          categories: points.map((point) => displayValue(point.label, "category")),
           labels: { style: { fontSize: "11px", color: "#486276" } },
           title: { text: null },
         },
@@ -255,7 +294,7 @@ function Chart({ type, data }) {
           {
             name: "Bills",
             data: points.map((point) => ({
-              name: displayValue(point.label),
+              name: displayValue(point.label, "category"),
               y: point.value,
             })),
           },
@@ -365,7 +404,7 @@ function Result({ response, question = "" }) {
           {objectEntries(response.data).map(([key, value]) => (
             <div className="wms-ai-detail-row" key={key}>
               <span>{titleCase(key)}</span>
-              <strong>{displayValue(value)}</strong>
+              <strong>{displayValue(value, key)}</strong>
             </div>
           ))}
         </div>
@@ -378,16 +417,6 @@ function Result({ response, question = "" }) {
               <h3>Underlying data</h3>
               <span>{rows.length} groups</span>
             </div>
-            <DataTable
-              rows={
-                rows.length
-                  ? rows
-                  : chartPoints(response?.data).map((point) => ({
-                    category: point.label,
-                    value: point.value,
-                  }))
-              }
-            />
             <ExportActions
               rows={
                 rows.length
@@ -398,6 +427,16 @@ function Result({ response, question = "" }) {
                   }))
               }
               title={response?.title || "wms-chart-data"}
+            />
+            <DataTable
+              rows={
+                rows.length
+                  ? rows
+                  : chartPoints(response?.data).map((point) => ({
+                    category: point.label,
+                    value: point.value,
+                  }))
+              }
             />
           </div>
         </>
@@ -470,6 +509,60 @@ export default function AiAssistantPanel({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const recognitionRef = useRef(null);
+  const voiceBaseRef = useRef("");
+
+  useEffect(() => {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+    setVoiceSupported(Boolean(SpeechRecognition));
+    return () => recognitionRef.current?.abort();
+  }, []);
+
+  const toggleVoiceInput = () => {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError("Voice input is not supported in this browser. Please use Chrome or Edge.");
+      return;
+    }
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    voiceBaseRef.current = question.trim();
+    recognition.onstart = () => {
+      setError("");
+      setListening(true);
+    };
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((result) => result[0]?.transcript || "")
+        .join(" ")
+        .trim();
+      setQuestion([voiceBaseRef.current, transcript].filter(Boolean).join(" "));
+    };
+    recognition.onerror = (event) => {
+      setListening(false);
+      if (event.error !== "aborted") {
+        setError(
+          event.error === "not-allowed"
+            ? "Microphone permission was denied. Allow microphone access and try again."
+            : "I could not hear that clearly. Please try again."
+        );
+      }
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    recognition.start();
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     const value = question.trim();
@@ -587,6 +680,22 @@ export default function AiAssistantPanel({ onClose }) {
           placeholder="Ask a bill question…"
           aria-label="Ask a bill question"
         />
+        <button
+          type="button"
+          className={`wms-ai-voice-btn ${listening ? "is-listening" : ""}`}
+          onClick={toggleVoiceInput}
+          disabled={!voiceSupported || busy}
+          title={
+            voiceSupported
+              ? listening
+                ? "Stop listening"
+                : "Ask using your voice"
+              : "Voice input is not supported in this browser"
+          }
+          aria-label={listening ? "Stop voice input" : "Start voice input"}
+        >
+          {listening ? <FiMicOff /> : <FiMic />}
+        </button>
         <button type="submit" disabled={busy || !question.trim()}>
           Ask <span>→</span>
         </button>
