@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Modal, Button, Row, Col } from "react-bootstrap";
 import CountUp from "react-countup";
 // import { RUPEE_ICON, VIEW_ICON } from "../../utils/commonFunctions";
 // import DashBoardDataTable from "../../utils/RTable/DashBoardDataTable";
@@ -11,6 +10,7 @@ import Select from "react-select";
 import { integerFooter, leftCell, leftCellDash, numericFooter, rightCell, serialColumnWithoutFooter, slNoColumn, TotalFooterCell } from "../HelperComponents/TableColumnHelpers";
 import DashBoardDataTable from "../HelperComponents/DashBoardDataTable";
 import { CommonTooltip, RUPEE_ICON, VIEW_ICON } from "../HelperComponents/commonFunctions";
+import { Button, Col, Modal, Row } from "react-bootstrap";
 
 export const createNumericColumn = (header, accessor) => ({
     Header: header,

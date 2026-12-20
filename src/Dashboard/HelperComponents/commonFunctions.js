@@ -4,7 +4,7 @@ import { BsChevronDoubleDown, BsChevronDoubleUp, BsEyeFill } from 'react-icons/b
 import { FaFilePdf } from 'react-icons/fa';
 import { ImFirst, ImLast } from 'react-icons/im';
 import { RiFileExcel2Fill } from 'react-icons/ri';
-import Swal from 'sweetalert2/dist/sweetalert2.js';
+import Swal from 'sweetalert2';
 import { ToWords } from 'to-words';
 
 export function amountFormat(value) {

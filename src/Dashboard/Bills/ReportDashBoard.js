@@ -16,6 +16,7 @@ import { MdDashboard } from "react-icons/md";
 import { useHistory } from "react-router-dom/cjs/react-router-dom.min";
 import { showNotification } from "../HelperComponents/commonFunctions";
 import masterservie from "../../Services/masterservie";
+import AiAssistantPanel from "../AI/AiAssistantPanel";
 
 export const formatDateTime = (value) => {
     if (!value) return "-";
@@ -107,6 +108,7 @@ const ReportDashboard = () => {
     const [isFilterscollapsed, setIsFiltersCollapsed] = useState(false);
 
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [aiOpen, setAiOpen] = useState(false);
 
     const history = useHistory();
 
@@ -614,6 +616,10 @@ const ReportDashboard = () => {
         <>
             <div className="control-group">
 
+                <button className="refresh-btn ai-launch-btn" onClick={() => setAiOpen(true)} type="button">
+                    Ask AI
+                </button>
+
                 <div className="current-fy-dropdown">
                     <button
                         ref={fyTriggerRef}
@@ -705,8 +711,6 @@ const ReportDashboard = () => {
             height: height,
             marginTop: headerHeight,
             overflow: "auto",
-            marginLeft: "-12px",   // to cancel parent padding
-            marginRight: "-12px",
         }}
             className="bills-dashboard-theme"
         >
@@ -716,6 +720,8 @@ const ReportDashboard = () => {
                     <div className="app-loader-text">Loading, please wait...</div>
                 </div>
             )}
+
+            {aiOpen && <AiAssistantPanel onClose={() => setAiOpen(false)} />}
 
             <div className="modern-header" style={{ minHeight: "75px", maxHeight: "75px" }}>
 
