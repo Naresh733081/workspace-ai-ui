@@ -1,3 +1,4 @@
+import 'bootstrap/dist/css/bootstrap.min.css';
 import "./works.css";
 import ReportDashboard from './Dashboard/Bills/ReportDashBoard';
 

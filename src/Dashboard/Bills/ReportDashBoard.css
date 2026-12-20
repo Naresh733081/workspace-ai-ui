@@ -1,5 +1,11 @@
 /* LIGHT THEME */
 .bills-dashboard-theme {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
   --theme-icon-color: #1565c0;
   --bg: #f5f7fa;
   --surface: #ffffff;
@@ -303,6 +309,10 @@
 
 /* Dashboard HEADER */
 .modern-header {
+  flex: 0 0 75px;
+  min-height: 75px;
+  box-sizing: border-box;
+  z-index: 10;
   position: relative;
   display: flex;
   justify-content: space-between;
@@ -779,6 +789,7 @@
     align-self: flex-end;
   }
 }
+
 /* Current fy */
 
 .grp-subhead-dropdown,
@@ -1010,28 +1021,44 @@
 
 /*Report Main body*/
 .report-body {
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
   margin: 0;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch;
+  overflow: hidden;
 }
 
 /* RIGHT CONTENT */
 .main-content {
+  flex: 1 1 auto !important;
   height: 100%;
   min-height: 0;
+  min-width: 0 !important;
+  width: 0;
+  max-width: 100%;
   background: var(--bg);
-  min-width: 0;
+  overflow: hidden;
 }
 
 .content-scroll {
+  width: 100%;
+  max-width: 100%;
   height: 100%;
-  overflow-y: auto;
+  overflow: auto;
   min-height: 0;
+  min-width: 0;
 }
 
 /* SIDEBAR BASE */
 .sidebar-container {
+  flex: 0 0 250px;
+  width: 250px;
   min-width: 250px;
   max-width: 250px;
+  height: 100%;
   box-sizing: border-box;
   transition: width 0.3s ease;
   background: #e8f9ff;
@@ -1042,8 +1069,33 @@
 }
 
 .sidebar-container.collapsed {
+  flex: 0 0 40px;
+  width: 40px;
   min-width: 40px;
   max-width: 40px;
+}
+
+/* The bill table is wider than the viewport by design. Keep that width inside
+   the report area so it never pushes the filter sidebar out of the row. */
+.main-content .container-fluid,
+.main-content .mt-3,
+.main-content .row,
+.main-content .col-12 {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.main-content .table-responsive {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: auto;
+}
+
+.main-content .table-responsive>table {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
 }
 
 
