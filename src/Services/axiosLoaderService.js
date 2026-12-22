@@ -3,7 +3,38 @@ import { showNotification } from '../Dashboard/HelperComponents/commonFunctions'
 export async function failureResponse(res) {
 
     let errorMessage = "Something Went Wrong. Please Try again";
-    if (res.request !== undefined) { fireErrorMessage(errorMessage) }
+    if (res.request !== undefined) {
+        if (res.request.status === 500) {
+            console.log("####", res?.response)
+            if (res.response.data.errorMessage !== null && res.response.data.errorMessage !== undefined && res.response.data.errorMessage.length > 0) {
+                // Sweetalert(res.response.data.errorMessage, 'warning')
+                errorMessage = res.response.data.errorMessage
+            }
+            fireErrorMessage(errorMessage)
+        }
+        else if ((res.request.status === 404) || (res.request.status === 400)) {
+            console.log("@@@", res?.response)
+            if (res.response.data.errorMessage !== null && res.response.data.errorMessage !== undefined && res.response.data.errorMessage.length > 0) {
+                errorMessage = res.response.data.errorMessage;
+            }
+            fireErrorMessage(errorMessage)
+        }
+        else if (res.request.status === 502) {
+            if (res.response.data.errorMessage !== null && res.response.data.errorMessage !== undefined && res.response.data.errorMessage.length > 0) {
+                errorMessage = "Server unreachable"
+            }
+            fireErrorMessage(errorMessage)
+        }
+        else if (res.request.status === 504) {
+            if (res.response.data.errorMessage !== null && res.response.data.errorMessage !== undefined && res.response.data.errorMessage.length > 0) {
+                errorMessage = "Server Time out"
+            }
+            fireErrorMessage(errorMessage)
+        } else {
+            fireErrorMessage(errorMessage)
+        }
+
+    }
     // else { 
     //     alert(3)
     //     errorMessage = "Something Went Wrong. Please Try Again"; 

@@ -35,6 +35,9 @@ import {
 } from "react-icons/fi";
 import { askAiAssistant } from "../../Services/aiAssistantService";
 import "./AiAssistantPanel.css";
+import FollowUps from "./FollowUps";
+import ExportChatMenu from "./ExportChatMenu";
+import ValuePicker, { detectKind } from "./ValuePicker";
 
 /* ==========================================================================
    Constants
@@ -50,7 +53,7 @@ const COLUMN_LABELS = {
   billCount: "Bills",
   billSeqId: "Bill Seq ID",
   billNumber: "Bill No",
-  sapBillNumber: "SAP Bill No",
+  sapBillNumber: "CFMS Bill No",
   ddo: "DDO Code",
   ddoName: "DDO Name",
   district: "District",
@@ -139,26 +142,21 @@ const SUGGESTION_GROUPS = [
 ];
 
 const PRESET_STRIP = [
-  ["DDO bills", "Show bills for DDO code "],
-  ["HOA bills", "Show bills for HOA "],
-  ["Department bills", "Show bills for execution department "],
-  ["Vendor bills", "Show bills for vendor code "],
+  ["DDO bills", "Show bills for DDO"],
+  ["HOA bills", "Show bills for HOA"],
+  ["Department bills", "Show bills for execution department"],
+  ["Vendor bills", "Show bills for vendor"],
   ["Monthly trend", "Show line chart for bills by month"],
   ["Status pie", "Show bills by bill status as a pie chart"],
   ["District bar", "Show district-wise bill count as a bar chart"],
 ];
 
-const CLARIFY_EXAMPLES = [
-  "Show pending bills",
-  "Show district-wise bill count as a bar chart",
-  "Show bills for DDO code ",
-];
 
 const WARNING_TEXT = {
-  DATE_RANGE_RESOLVED_FROM_QUESTION: "The date range was taken from the month named in your question.",
-  INVALID_MODEL_DATE_RANGE_REPLACED_WITH_CURRENT_FINANCIAL_YEAR:
-    "The date range could not be understood, so the current financial year is used.",
-  PAGE_SIZE_REDUCED_TO_100: "Page size was limited to 100 rows.",
+  DATE_OUTSIDE_CURRENT_FINANCIAL_YEAR_IGNORED:
+    "Only the current financial year is available, so the dates you asked for were not used.",
+  GROUPING_TAKEN_FROM_MODEL:
+    "I guessed how to group this. Check the grouping chip above, or say it as “by district”, “by month”, and so on.",
 };
 
 const CHART_RESPONSE_TYPES = ["BAR_CHART", "PIE_CHART", "LINE_CHART"];
@@ -289,6 +287,11 @@ const detectMetrics = (rows, labelKey) => {
   const keys = [...new Set(rows.flatMap((row) => (isObject(row) ? Object.keys(row) : [])))]
     .filter((key) => key !== labelKey && rows.some((row) => num(row?.[key]) !== null));
   return keys.slice(0, 1).map((key) => ({ key, label: labelFor(key) }));
+};
+
+const EXPORT_HELPERS = {
+  rowsFrom, chartRowsFromLabels, labelFor, formatCell, prettyTitle,
+  hidden: HIDDEN_BY_DEFAULT,
 };
 
 /* ==========================================================================
@@ -628,8 +631,7 @@ function DataTable({ rows, title, totalRecords }) {
 
       {totalRecords > rows.length && (
         <div className="wms-ai-truncated">
-          Showing the first {rows.length.toLocaleString("en-IN")} of {totalRecords.toLocaleString("en-IN")} records.
-          Add a filter (district, DDO, status, month…) to narrow the results.
+          Showing {rows.length} of {totalRecords} records.
         </div>
       )}
 
@@ -853,11 +855,6 @@ function Result({ response, question = "", onPick }) {
         <div>
           <h3>I need a little more detail</h3>
           <p>{response?.message || "Please clarify your bill question."}</p>
-          <div className="wms-ai-state-actions">
-            {CLARIFY_EXAMPLES.map((example) => (
-              <button type="button" key={example} onClick={() => onPick?.(example)}>{example.trim()}</button>
-            ))}
-          </div>
         </div>
       </div>
     );
@@ -907,6 +904,7 @@ function Result({ response, question = "", onPick }) {
         </>
       )}
       {body}
+      <FollowUps response={response} onPick={onPick} />
       {!isClarification && footnote && (
         <p className="wms-ai-footnote"><FiDatabase /> {footnote}</p>
       )}
@@ -918,7 +916,7 @@ function Result({ response, question = "", onPick }) {
    Panel
    ========================================================================== */
 
-export default function AiAssistantPanel({ onClose }) {
+export default function AiAssistantPanel({ onClose, filters }) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
   const [conversationId, setConversationId] = useState(null);
@@ -932,6 +930,7 @@ export default function AiAssistantPanel({ onClose }) {
   const bodyRef = useRef(null);
   const inputRef = useRef(null);
   const lastQuestionRef = useRef("");
+  const queryStateRef = useRef(null);
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -995,8 +994,10 @@ export default function AiAssistantPanel({ onClose }) {
     if (!retry) setMessages((items) => [...items, { role: "user", text: value }]);
     setQuestion("");
     try {
-      const result = await askAiAssistant(value, { conversationId });
+      const result = await askAiAssistant(value, { conversationId, queryState: queryStateRef.current });
       setMessages((items) => [...items, { role: "assistant", response: result.data, question: value }]);
+      const state = result.data?.summary?.queryState;
+      if (state) queryStateRef.current = JSON.stringify(state);
       if (result.data?.conversationId) setConversationId(result.data.conversationId);
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Unable to reach the AI service.");
@@ -1016,6 +1017,7 @@ export default function AiAssistantPanel({ onClose }) {
     setConversationId(null);
     setError("");
     setQuestion("");
+    queryStateRef.current = null;
   };
 
   return (
@@ -1029,6 +1031,9 @@ export default function AiAssistantPanel({ onClose }) {
           </div>
         </div>
         <div className="wms-ai-header-actions">
+          {messages.length > 0 && (
+            <ExportChatMenu messages={messages} containerRef={bodyRef} helpers={EXPORT_HELPERS} disabled={busy} />
+          )}
           {messages.length > 0 && (
             <button type="button" className="wms-ai-header-btn" onClick={newChat} title="Start a new chat">
               <FiPlus /> <span className="wms-ai-btn-label">New chat</span>
@@ -1081,7 +1086,7 @@ export default function AiAssistantPanel({ onClose }) {
           item.role === "user" ? (
             <div className="wms-ai-user-message" key={index}>{item.text}</div>
           ) : (
-            <div className="wms-ai-assistant-message" key={index}>
+            <div className="wms-ai-assistant-message" key={index} data-msg={index}>
               <Result response={item.response} question={item.question} onPick={pick} />
             </div>
           )
@@ -1109,6 +1114,7 @@ export default function AiAssistantPanel({ onClose }) {
         )}
       </div>
 
+      {detectKind(question) && <ValuePicker kind={detectKind(question)} filters={filters} text={question} onChoose={(t) => { setQuestion(t); inputRef.current?.focus(); }} />}
       <form className="wms-ai-composer" onSubmit={submit}>
         <input
           ref={inputRef}
