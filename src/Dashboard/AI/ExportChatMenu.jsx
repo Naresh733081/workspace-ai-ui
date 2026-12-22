@@ -1,63 +1,42 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import { FiDownload } from "react-icons/fi";
 import { exportExcel, exportPdf, exportQuestions } from "./exportChat";
 import "./ExportChatMenu.css";
+import "./upgrades.css";
+
+const SETTINGS = [
+  ["format", "Paper", [["a4", "A4"], ["a3", "A3"], ["a2", "A2"], ["legal", "Legal"], ["letter", "Letter"]]],
+  ["orientation", "Layout", [["landscape", "Landscape"], ["portrait", "Portrait"]]],
+  ["margin", "Margins", [[10, "Normal"], [5, "Narrow"], [20, "Wide"]]],
+  ["fontSize", "Table text", [[8, "Medium"], [6, "Small"], [10, "Large"]]],
+];
 
 export default function ExportChatMenu({ messages, containerRef, helpers, disabled }) {
   const [open, setOpen] = useState(false);
-  const [working, setWorking] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-
+  const [status, setStatus] = useState("Export");
+  const [cfg, setCfg] = useState({ format: "a4", orientation: "landscape", margin: 10, fontSize: 8 });
   const run = async (task) => {
     setOpen(false);
-    setWorking(true);
-    setFailed(false);
-    try {
-      await task();
-    } catch (error) {
-      console.error("Chat export failed", error);
-      setFailed(true);
-    } finally {
-      setWorking(false);
-    }
+    setStatus("Exporting…");
+    try { await task(); setStatus("Export"); } catch (e) { console.error(e); setStatus("Export failed"); }
   };
-
-  const hasCharts = () => Boolean(containerRef.current?.querySelector(".wms-ai-chart-card"));
-  const options = [
-    ["Full chat (PDF)", () => exportPdf(messages, containerRef.current, helpers, "full")],
-    ["Charts only (PDF)", () => exportPdf(messages, containerRef.current, helpers, "charts"), !open || !hasCharts()],
-    ["Tables (Excel)", () => exportExcel(messages, helpers)],
-    ["Questions only (text)", () => exportQuestions(messages)],
-  ];
-
+  const pdf = (mode) => () => exportPdf(messages, containerRef.current, helpers, mode, cfg);
   return (
-    <div className="wms-ai-export" ref={ref}>
-      <button
-        type="button"
-        className="wms-ai-header-btn"
-        onClick={() => setOpen((v) => !v)}
-        disabled={disabled || working}
-        aria-expanded={open}
-        title={failed ? "Export failed. Try again." : "Export chat"}
-      >
-        <FiDownload />
-        <span className="wms-ai-btn-label">
-          {working ? "Exporting…" : failed ? "Export failed" : "Export"}
-        </span>
+    <div className="wms-ai-export">
+      <button type="button" className="wms-ai-header-btn" disabled={disabled || status === "Exporting…"} onClick={() => setOpen(!open)}>
+        <FiDownload /> <span className="wms-ai-btn-label">{status}</span>
       </button>
       {open && (
-        <div className="wms-ai-export-menu">
-          {options.map(([label, task, off]) => (
-            <button type="button" key={label} disabled={off} onClick={() => run(task)}>{label}</button>
+        <div className="wms-ai-export-menu" style={{ color: "#172036" }}>
+          {SETTINGS.map(([key, label, opts]) => (
+            <label key={key}>{label}
+              <select value={cfg[key]} onChange={(e) => setCfg({ ...cfg, [key]: typeof cfg[key] === "number" ? Number(e.target.value) : e.target.value })}>
+                {opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+              </select>
+            </label>
           ))}
+          {[["Full chat (PDF)", pdf("full")], ["Charts only (PDF)", pdf("charts")], ["Tables (Excel)", () => exportExcel(messages, helpers)], ["Questions (text)", () => exportQuestions(messages)]]
+            .map(([l, t]) => <button type="button" key={l} onClick={() => run(t)}>{l}</button>)}
         </div>
       )}
     </div>
