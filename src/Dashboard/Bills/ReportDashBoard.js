@@ -721,7 +721,7 @@ const ReportDashboard = () => {
                 </div>
             )}
 
-            {aiOpen && <AiAssistantPanel onClose={() => setAiOpen(false)} />}
+            {aiOpen && <AiAssistantPanel onClose={() => setAiOpen(false)} filters={allFilters} />}
 
             <div className="modern-header" style={{ minHeight: "75px", maxHeight: "75px" }}>
 
