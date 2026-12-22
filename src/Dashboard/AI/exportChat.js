@@ -58,11 +58,11 @@ function chartImage(svg) {
 }
 
 /** mode: "full" (questions, tables, charts) or "charts" (questions and charts) */
-export async function exportPdf(messages, container, helpers, mode = "full") {
-  const doc = new jsPDF({ orientation: "landscape" });
+export async function exportPdf(messages, container, helpers, mode = "full", cfg = {}) {
+  const doc = new jsPDF({ orientation: cfg.orientation || "landscape", format: cfg.format || "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const margin = 14;
+  const margin = cfg.margin ?? 10;
   let y = 16;
 
   const room = (needed) => {
@@ -128,12 +128,12 @@ export async function exportPdf(messages, container, helpers, mode = "full") {
     room(20);
     autoTable(doc, {
       startY: y,
-      margin: { left: margin, right: margin },
+      margin: margin,
       head: [single ? ["Field", "Value"] : keys.map(helpers.labelFor)],
       body: single
         ? keys.map((k) => [helpers.labelFor(k), pdfText(helpers.formatCell(rows[0][k], k))])
         : rows.map((r) => keys.map((k) => pdfText(helpers.formatCell(r[k], k)))),
-      styles: { fontSize: keys.length > 10 && !single ? 6 : 8 },
+      styles: { fontSize: cfg.fontSize || 8, overflow: "linebreak" },
       headStyles: { fillColor: [79, 70, 229] },
       horizontalPageBreak: !single && keys.length > 12,
       horizontalPageBreakRepeat: 0,
@@ -142,6 +142,13 @@ export async function exportPdf(messages, container, helpers, mode = "full") {
 
     const total = Number(response?.pagination?.total ?? response?.pagination?.totalRecords) || 0;
     if (total > rows.length) write(`Includes ${rows.length} of ${total} records.`, 8, "italic");
+  }
+
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p += 1) {
+    doc.setPage(p);
+    doc.setFontSize(8);
+    doc.text(`Page ${p} of ${pages}`, pageW - margin, pageH - 4, { align: "right" });
   }
 
   doc.save(`wms-chat-${mode}-${stamp()}.pdf`);

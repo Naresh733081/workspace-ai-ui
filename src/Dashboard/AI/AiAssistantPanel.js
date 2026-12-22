@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Highcharts from "highcharts";
-import HighchartsReact from "highcharts-react-official";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import { autoTable } from "jspdf-autotable";
@@ -38,6 +36,10 @@ import "./AiAssistantPanel.css";
 import FollowUps from "./FollowUps";
 import ExportChatMenu from "./ExportChatMenu";
 import ValuePicker, { detectKind } from "./ValuePicker";
+import useFloatingWindow from "./useFloatingWindow";
+import SmartChart from "./SmartChart";
+import Presets from "./Presets";
+import "./upgrades.css";
 
 /* ==========================================================================
    Constants
@@ -139,16 +141,6 @@ const SUGGESTION_GROUPS = [
       ["Monthly by status", "Show monthly bills by bill status as a line chart"],
     ],
   },
-];
-
-const PRESET_STRIP = [
-  ["DDO bills", "Show bills for DDO"],
-  ["HOA bills", "Show bills for HOA"],
-  ["Department bills", "Show bills for execution department"],
-  ["Vendor bills", "Show bills for vendor"],
-  ["Monthly trend", "Show line chart for bills by month"],
-  ["Status pie", "Show bills by bill status as a pie chart"],
-  ["District bar", "Show district-wise bill count as a bar chart"],
 ];
 
 
@@ -783,7 +775,7 @@ function ChartCard({ rows, initialType }) {
           </select>
         )}
       </div>
-      <HighchartsReact key={`${type}-${metric.key}`} highcharts={Highcharts} options={options} />
+      <SmartChart key={`${type}-${metric.key}`} options={options} type={type} />
     </section>
   );
 }
@@ -932,6 +924,8 @@ export default function AiAssistantPanel({ onClose, filters }) {
   const lastQuestionRef = useRef("");
   const queryStateRef = useRef(null);
 
+  const win = useFloatingWindow(expanded);
+
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     setVoiceSupported(Boolean(SpeechRecognition));
@@ -1021,8 +1015,8 @@ export default function AiAssistantPanel({ onClose, filters }) {
   };
 
   return (
-    <aside className={`wms-ai-panel ${expanded ? "wms-ai-panel-expanded" : ""}`} aria-label="AI assistant">
-      <div className="wms-ai-panel-header">
+    <aside ref={win.ref} style={win.style} className={`wms-ai-panel ${expanded ? "wms-ai-panel-expanded" : ""}`} aria-label="AI assistant">
+      <div className="wms-ai-panel-header" {...win.handle}>
         <div className="wms-ai-brand">
           <div className="wms-ai-brand-mark">✦</div>
           <div>
@@ -1051,12 +1045,7 @@ export default function AiAssistantPanel({ onClose, filters }) {
         </div>
       </div>
 
-      <div className="wms-ai-preset-strip">
-        <span>Quick start</span>
-        {PRESET_STRIP.map(([label, value]) => (
-          <button type="button" key={label} onClick={() => pick(value)}>{label}</button>
-        ))}
-      </div>
+      <Presets onPick={pick} />
 
       <div className="wms-ai-panel-body" ref={bodyRef}>
         {messages.length === 0 && !busy && (
