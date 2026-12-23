@@ -897,6 +897,10 @@ function Result({ response, question = "", onPick }) {
       )}
       {body}
       <FollowUps response={response} onPick={onPick} />
+      {Array.isArray(response?.summary?.explanation) && (
+        <details className="wms-ai-why"><summary>How I understood this</summary>
+          <pre>{response.summary.explanation.join("\n")}</pre></details>
+      )}
       {!isClarification && footnote && (
         <p className="wms-ai-footnote"><FiDatabase /> {footnote}</p>
       )}
