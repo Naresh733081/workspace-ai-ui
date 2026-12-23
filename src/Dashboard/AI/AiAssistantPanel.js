@@ -38,7 +38,7 @@ import ExportChatMenu from "./ExportChatMenu";
 import ValuePicker, { detectKind } from "./ValuePicker";
 import useFloatingWindow from "./useFloatingWindow";
 import SmartChart from "./SmartChart";
-import Presets from "./Presets";
+import Presets, { rememberQuestion } from "./Presets";
 import "./upgrades.css";
 
 /* ==========================================================================
@@ -985,6 +985,7 @@ export default function AiAssistantPanel({ onClose, filters }) {
     setBusy(true);
     setError("");
     lastQuestionRef.current = value;
+    rememberQuestion(value);
     if (!retry) setMessages((items) => [...items, { role: "user", text: value }]);
     setQuestion("");
     try {
