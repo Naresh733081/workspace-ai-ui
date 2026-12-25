@@ -86,9 +86,11 @@ const COLUMN_LABELS = {
   contractorId: "Contractor ID",
   contractorName: "Contractor",
   paidCount: "Paid Bills",
-  paidNetAmount: "Paid Amount",
+  paidGrossAmount: "Paid Gross Amount",
+  paidNetAmount: "Paid Net Amount",
   unpaidCount: "Unpaid Bills",
-  unpaidNetAmount: "Unpaid Amount",
+  unpaidNetAmount: "Unpaid Net Amount",
+  unpaidGrossAmount: "Unpaid Gross Amount",
   agreementValue: "Agreement Value",
   asAmount: "AS Amount",
   tsAmount: "TS Amount",
@@ -240,6 +242,39 @@ const formatCell = (value, key, unit = "full") => {
   if (isAmountKey(key)) {
     const n = num(value);
     if (n !== null) return formatAmount(n, unit);
+  }
+  if (isCountKey(key)) {
+    const n = num(value);
+    if (n !== null) return n.toLocaleString("en-IN");
+  }
+  return displayValue(value, key);
+};
+
+/* Table-only formatting. Default unit is crores; the toggle switches to rupees. */
+const AMOUNT_UNITS = {
+  cr: { label: "Cr", divisor: 1e7 },
+  full: { label: "₹", divisor: 1 },
+};
+const round2 = (n) => Math.round(n * 100) / 100;
+
+// "Gross Amount (Cr)", "Bills", ... PDF uses "Rs" because its built-in font has no ₹ glyph.
+const tableHeader = (key, unit = "cr", forPdf = false) => {
+  if (!isAmountKey(key)) return labelFor(key);
+  const symbol = unit === "cr" ? "Cr" : forPdf ? "Rs" : "₹";
+  return `${labelFor(key)} (${symbol})`;
+};
+
+// Plain text for a table cell: no ₹ sign and no unit suffix.
+const tableText = (value, key, unit = "cr") => {
+  if (value === null || value === undefined || value === "") return "-";
+  if (isAmountKey(key)) {
+    const n = num(value);
+    if (n !== null) {
+      return (n / AMOUNT_UNITS[unit].divisor).toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    }
   }
   if (isCountKey(key)) {
     const n = num(value);
@@ -415,11 +450,11 @@ function DataTable({ rows, title, serverPaged }) {
   const [hidden, setHidden] = useState(
     () => new Set(isAggregate ? [] : HIDDEN_BY_DEFAULT.filter((key) => allColumns.includes(key)))
   );
+  const [unit, setUnit] = useState("cr");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(serverPaged ? 100 : 10);
-  const [unit, setUnit] = useState("full");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -457,9 +492,10 @@ function DataTable({ rows, title, serverPaged }) {
 
   const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
-  const pageRows = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
-  const showFrom = sorted.length ? safePage * pageSize + 1 : 0;
-  const showTo = Math.min(sorted.length, (safePage + 1) * pageSize);
+  const offset = safePage * pageSize;
+  const pageRows = sorted.slice(offset, offset + pageSize);
+  const showFrom = sorted.length ? offset + 1 : 0;
+  const showTo = Math.min(sorted.length, offset + pageSize);
 
   const barKey = isAggregate && sorted.length > 1
     ? (allColumns.includes("billCount") ? "billCount" : allColumns.find(isAmountKey))
@@ -488,11 +524,15 @@ function DataTable({ rows, title, serverPaged }) {
       return next;
     });
 
-  /* ---------- Export (uses current search, sort and visible columns) ---------- */
+  /* ---------- Export: same columns, order, Sl No and unit as the screen ---------- */
 
   const exportValue = (value, key) => {
     if (value === null || value === undefined) return "";
-    if (isNumericKey(key)) {
+    if (isAmountKey(key)) {
+      const n = num(value);
+      if (n !== null) return round2(n / AMOUNT_UNITS[unit].divisor);
+    }
+    if (isCountKey(key)) {
       const n = num(value);
       if (n !== null) return n;
     }
@@ -500,18 +540,29 @@ function DataTable({ rows, title, serverPaged }) {
     if (temporal) return temporal;
     return isObject(value) ? JSON.stringify(value) : value;
   };
+
   const buildExport = () =>
-    sorted.map((row) => Object.fromEntries(columns.map((key) => [labelFor(key), exportValue(row?.[key], key)])));
+    sorted.map((row, index) =>
+      Object.fromEntries([
+        ["Sl No", index + 1],
+        ...columns.map((key) => [tableHeader(key, unit), exportValue(row?.[key], key)]),
+      ])
+    );
+
   const fileBase = safeName(title);
 
   const downloadExcel = () => {
     if (!sorted.length) return;
     const sheet = XLSX.utils.json_to_sheet(buildExport());
-    sheet["!cols"] = columns.map((key) => ({ wch: Math.max(14, labelFor(key).length + 4) }));
+    sheet["!cols"] = [
+      { wch: 7 },
+      ...columns.map((key) => ({ wch: Math.max(14, tableHeader(key, unit).length + 4) })),
+    ];
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, "WMS Data");
     XLSX.writeFile(book, `${fileBase}.xlsx`);
   };
+
   const downloadCsv = () => {
     if (!sorted.length) return;
     const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(buildExport()));
@@ -522,17 +573,26 @@ function DataTable({ rows, title, serverPaged }) {
     link.click();
     URL.revokeObjectURL(link.href);
   };
+
   const downloadPdf = () => {
     if (!sorted.length) return;
     const doc = new jsPDF({ orientation: "landscape" });
+    // PDF column indexes: 0 is Sl No, then the visible columns.
+    const rightAligned = new Set(columns.map((key, index) => (isNumericKey(key) ? index + 1 : -1)));
     doc.text(title || "WMS Report", 14, 12);
     autoTable(doc, {
-      head: [columns.map(labelFor)],
-      // The PDF base font has no rupee glyph, so write "" instead of "₹".
-      body: sorted.map((row) => columns.map((key) => formatCell(row?.[key], key, "full").replace(/₹/g, ""))),
+      head: [["Sl No", ...columns.map((key) => tableHeader(key, unit, true))]],
+      body: sorted.map((row, index) => [
+        String(index + 1),
+        ...columns.map((key) => tableText(row?.[key], key, unit)),
+      ]),
       startY: 18,
       styles: { fontSize: 7 },
       headStyles: { fillColor: [79, 70, 229] },
+      didParseCell(data) {
+        if (data.column.index === 0) data.cell.styles.halign = "center";
+        else if (rightAligned.has(data.column.index)) data.cell.styles.halign = "right";
+      },
     });
     doc.save(`${fileBase}.pdf`);
   };
@@ -553,8 +613,8 @@ function DataTable({ rows, title, serverPaged }) {
         </label>
         {hasAmounts && (
           <div className="wms-ai-seg" role="group" aria-label="Amount unit">
-            <button type="button" className={unit === "full" ? "is-active" : ""} onClick={() => setUnit("full")}>₹</button>
             <button type="button" className={unit === "cr" ? "is-active" : ""} onClick={() => setUnit("cr")}>Crores</button>
+            <button type="button" className={unit === "full" ? "is-active" : ""} onClick={() => setUnit("full")}>₹</button>
           </div>
         )}
         <div className="wms-ai-menu-wrap" ref={menuRef}>
@@ -586,10 +646,16 @@ function DataTable({ rows, title, serverPaged }) {
         <table className="wms-ai-table">
           <thead>
             <tr>
-              {columns.map((key) => (
-                <th key={key} className={isNumericKey(key) ? "is-num" : ""}>
+              <th className="is-sl">
+                <span className="wms-ai-th-static">Sl No</span>
+              </th>
+              {columns.map((key, index) => (
+                <th
+                  key={key}
+                  className={[isNumericKey(key) && "is-num", index === 0 && "is-first"].filter(Boolean).join(" ")}
+                >
                   <button type="button" onClick={() => toggleSort(key)}>
-                    {labelFor(key)}
+                    {tableHeader(key, unit)}
                     {sort?.key === key && (sort.dir === "asc" ? <FiChevronUp /> : <FiChevronDown />)}
                   </button>
                 </th>
@@ -599,19 +665,23 @@ function DataTable({ rows, title, serverPaged }) {
           <tbody>
             {pageRows.map((row, rowIndex) => (
               <tr key={rowIndex}>
-                {columns.map((key) => {
-                  const n = num(row?.[key]);
+                <td className="is-sl">{offset + rowIndex + 1}</td>
+                {columns.map((key, index) => {
+                  const value = row?.[key];
+                  const n = num(value);
                   return (
                     <td
                       key={key}
-                      className={isNumericKey(key) ? "is-num" : ""}
+                      className={[isNumericKey(key) && "is-num", index === 0 && "is-first"].filter(Boolean).join(" ")}
                       title={isAmountKey(key) && n !== null ? inr(n) : undefined}
                     >
                       {barKey === key && n !== null && (
                         <span className="wms-ai-cell-bar" style={{ width: `${Math.max(2, (n / barMax) * 100)}%` }} />
                       )}
                       <span className="wms-ai-cell-text">
-                        <CellValue value={row?.[key]} column={key} unit={unit} />
+                        {isStatusKey(key) && value
+                          ? <span className={`wms-ai-badge tone-${statusTone(value)}`}>{String(value)}</span>
+                          : tableText(value, key, unit)}
                       </span>
                     </td>
                   );
@@ -619,17 +689,18 @@ function DataTable({ rows, title, serverPaged }) {
               </tr>
             ))}
             {!pageRows.length && (
-              <tr><td className="wms-ai-table-empty" colSpan={columns.length}>No rows match your search.</td></tr>
+              <tr><td className="wms-ai-table-empty" colSpan={columns.length + 1}>No rows match your search.</td></tr>
             )}
           </tbody>
           {totals && (
             <tfoot>
               <tr>
+                <td className="is-sl" />
                 {columns.map((key, index) => (
                   <td key={key} className={isNumericKey(key) ? "is-num" : ""}>
                     {index === 0 && !isNumericKey(key)
                       ? serverPaged ? "Page total" : "Total"
-                      : totals[key] !== undefined ? formatCell(totals[key], key, unit) : ""}
+                      : totals[key] !== undefined ? tableText(totals[key], key, unit) : ""}
                   </td>
                 ))}
               </tr>
@@ -638,26 +709,27 @@ function DataTable({ rows, title, serverPaged }) {
         </table>
       </div>
 
-
-      {!serverPaged && (<div className="wms-ai-table-footer">
-        <span>
-          {showFrom}–{showTo} of {sorted.length.toLocaleString("en-IN")}
-          {query && ` (filtered from ${rows.length.toLocaleString("en-IN")})`}
-        </span>
-        <div className="wms-ai-pager">
-          <select
-            className="wms-ai-select"
-            value={pageSize}
-            onChange={(event) => { setPageSize(Number(event.target.value)); setPage(0); }}
-            aria-label="Rows per page"
-          >
-            {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size} / page</option>)}
-          </select>
-          <button type="button" onClick={() => setPage(safePage - 1)} disabled={safePage === 0} aria-label="Previous page"><FiChevronLeft /></button>
-          <span>{safePage + 1} / {pageCount}</span>
-          <button type="button" onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} aria-label="Next page"><FiChevronRight /></button>
+      {!serverPaged && (
+        <div className="wms-ai-table-footer">
+          <span>
+            {showFrom}–{showTo} of {sorted.length.toLocaleString("en-IN")}
+            {query && ` (filtered from ${rows.length.toLocaleString("en-IN")})`}
+          </span>
+          <div className="wms-ai-pager">
+            <select
+              className="wms-ai-select"
+              value={pageSize}
+              onChange={(event) => { setPageSize(Number(event.target.value)); setPage(0); }}
+              aria-label="Rows per page"
+            >
+              {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size} / page</option>)}
+            </select>
+            <button type="button" onClick={() => setPage(safePage - 1)} disabled={safePage === 0} aria-label="Previous page"><FiChevronLeft /></button>
+            <span>{safePage + 1} / {pageCount}</span>
+            <button type="button" onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} aria-label="Next page"><FiChevronRight /></button>
+          </div>
         </div>
-      </div>)}
+      )}
     </div>
   );
 }

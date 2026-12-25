@@ -836,20 +836,35 @@
     white-space: nowrap;
 }
 
-/* Keep the first column visible while scrolling wide tables sideways */
-.wms-ai-table th:first-child,
-.wms-ai-table td:first-child {
+/* Sl No scrolls normally */
+.wms-ai-table th.is-sl,
+.wms-ai-table td.is-sl {
+    width: 52px;
+    min-width: 52px;
+    text-align: center;
+    color: var(--ai-muted);
+}
+
+.wms-ai-th-static {
+    display: block;
+    padding: 10px 12px;
+    text-align: center;
+}
+
+/* The column right after Sl No stays fixed on the left while scrolling sideways */
+.wms-ai-table th.is-first,
+.wms-ai-table td.is-first {
     position: sticky;
     left: 0;
+    z-index: 2;
     box-shadow: 1px 0 0 var(--ai-border);
 }
 
-.wms-ai-table th:first-child {
-    z-index: 3;
+.wms-ai-table th.is-first {
+    z-index: 4;
 }
 
-.wms-ai-table td:first-child {
-    z-index: 1;
+.wms-ai-table td.is-first {
     font-weight: 600;
 }
 
