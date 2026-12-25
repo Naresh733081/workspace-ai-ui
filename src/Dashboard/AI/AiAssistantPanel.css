@@ -1229,3 +1229,109 @@
     white-space: pre-wrap;
     font-size: 11px;
 }
+
+/* Append to AiAssistantPanel.css */
+
+.wms-ai-message {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: var(--ai-primary-soft);
+    font-size: 13.5px;
+    line-height: 1.55;
+}
+
+.wms-ai-message p {
+    margin: 0;
+}
+
+.wms-ai-message svg {
+    flex: 0 0 auto;
+    margin-top: 3px;
+    color: var(--ai-primary);
+}
+
+.wms-ai-message.is-failed {
+    background: var(--ai-danger-soft);
+    color: var(--ai-danger);
+}
+
+.wms-ai-message.is-failed svg {
+    color: var(--ai-danger);
+}
+
+.wms-ai-server-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    color: var(--ai-muted);
+    font-size: 11px;
+}
+
+.wms-ai-server-pager div {
+    display: flex;
+    gap: 6px;
+}
+
+.wms-ai-server-pager button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border: 1px solid var(--ai-border-strong);
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.wms-ai-server-pager button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.wms-ai-composer {
+    position: relative;
+}
+
+.wms-ai-recording {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 16px;
+    right: 16px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 12px;
+    border: 1px solid var(--ai-border);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: var(--ai-shadow);
+    font-size: 12px;
+}
+
+.wms-ai-composer .wms-ai-recording button {
+    height: 28px;
+    margin-left: auto;
+    padding: 0 10px;
+    border: 1px solid var(--ai-border-strong);
+    background: #fff;
+    font-size: 11px;
+}
+
+.wms-ai-rec-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #dc2626;
+    animation: wms-ai-bounce 1s infinite ease-in-out;
+}
+
+.wms-ai-rec-dot.is-waiting {
+    background: var(--ai-primary);
+}
