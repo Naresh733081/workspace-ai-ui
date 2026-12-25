@@ -40,6 +40,8 @@ import useFloatingWindow from "./useFloatingWindow";
 import SmartChart from "./SmartChart";
 import Presets, { rememberQuestion } from "./Presets";
 import "./upgrades.css";
+import VoiceControls from "./VoiceControls";
+import { ReplyMessage, ServerPager } from "./AssistantReply";
 
 /* ==========================================================================
    Constants
@@ -56,7 +58,7 @@ const COLUMN_LABELS = {
   billSeqId: "Bill Seq ID",
   billNumber: "Bill No",
   sapBillNumber: "CFMS Bill No",
-  ddo: "DDO Code",
+  ddo: "DDO",
   ddoName: "DDO Name",
   district: "District",
   executingDepartmentCode: "Exec. Dept Code",
@@ -64,10 +66,12 @@ const COLUMN_LABELS = {
   sanctionDepartmentId: "Sanction Dept ID",
   sanctionDepartmentCode: "Sanction Dept Code",
   sanctionDepartment: "Sanction Department",
-  billType: "Bill Type Code",
+  billTypeCode: "Bill Type Code",
   billTypeDescription: "Bill Type",
-  billStatus: "Status Code",
+  billType: "Bill Type",
+  billStatusCode: "Status Code",
   billStatusDescription: "Bill Status",
+  billStatus: "Bill Status",
   paidStatus: "Payment Status",
   grossAmount: "Gross Amount",
   totalDeduction: "Deduction",
@@ -79,11 +83,22 @@ const COLUMN_LABELS = {
   status: "Status",
   recordCount: "Records",
   groups: "Groups",
+  contractorId: "Contractor ID",
+  contractorName: "Contractor",
+  paidCount: "Paid Bills",
+  paidNetAmount: "Paid Amount",
+  unpaidCount: "Unpaid Bills",
+  unpaidNetAmount: "Unpaid Amount",
+  agreementValue: "Agreement Value",
+  asAmount: "AS Amount",
+  tsAmount: "TS Amount",
+  paymentDate: "Paid On",
+  returnedRows: "On this page",
 };
 
 // Columns are shown in this order first; everything else follows.
 const COLUMN_PRIORITY = [
-  "category", "status", "billNumber", "sapBillNumber", "billStatusDescription", "paidStatus",
+  "category", "status", "billNumber", "sapBillNumber", "billStatusDescription", "billStatus", "paidStatus",
   "billCount", "grossAmount", "totalDeduction", "netAmount", "ddo", "ddoName", "district",
   "executingDepartment", "sanctionDepartment", "billTypeDescription", "scheme", "fundType",
   "createdOn", "approvedOn",
@@ -92,7 +107,7 @@ const COLUMN_PRIORITY = [
 // Technical columns hidden by default in record tables (can be switched on from "Columns").
 const HIDDEN_BY_DEFAULT = [
   "billSeqId", "executingDepartmentCode", "sanctionDepartmentId",
-  "sanctionDepartmentCode", "billStatus", "billType",
+  "sanctionDepartmentCode", "billStatusCode", "billTypeCode",
 ];
 
 const METRIC_DEFS = [
@@ -171,8 +186,8 @@ const num = (value) => {
   return Number.isFinite(n) ? n : null;
 };
 
-const isAmountKey = (key) => /amount|deduction/i.test(String(key));
-const isCountKey = (key) => /^(billCount|count|recordCount|groups)$/i.test(String(key));
+const isAmountKey = (key) => /amount|deduction|agreementValue/i.test(String(key));
+const isCountKey = (key) => /^(billCount|paidCount|unpaidCount|count|recordCount|groups)$/i.test(String(key));
 const isNumericKey = (key) => isAmountKey(key) || isCountKey(key);
 const isStatusKey = (key) => /^(billStatusDescription|paidStatus|status|billStatus)$/.test(String(key));
 
@@ -345,8 +360,10 @@ function BillCard({ row }) {
           <strong>{displayValue(row?.billNumber ?? row?.billSeqId)}</strong>
         </div>
         <div className="wms-ai-badges">
-          {row?.billStatusDescription && (
-            <span className={`wms-ai-badge tone-${statusTone(row.billStatusDescription)}`}>{row.billStatusDescription}</span>
+          {(row?.billStatus || row?.billStatusDescription) && (
+            <span className={`wms-ai-badge tone-${statusTone(row.billStatus || row.billStatusDescription)}`}>
+              {row.billStatus || row.billStatusDescription}
+            </span>
           )}
           {row?.paidStatus && (
             <span className={`wms-ai-badge tone-${statusTone(row.paidStatus)}`}>{row.paidStatus}</span>
@@ -364,7 +381,7 @@ function BillCard({ row }) {
               {visible.map((key) => (
                 <div className="wms-ai-detail-item" key={key}>
                   <span>{labelFor(key)}</span>
-                  <strong>{displayValue(row[key], key)}</strong>
+                  <strong>{formatCell(row[key], key)}</strong>
                 </div>
               ))}
             </div>
@@ -379,7 +396,7 @@ function BillCard({ row }) {
    Data table: search, sort, column chooser, paging, totals, export
    ========================================================================== */
 
-function DataTable({ rows, title, totalRecords }) {
+function DataTable({ rows, title, serverPaged }) {
   const allColumns = useMemo(() => {
     const keys = [...new Set(rows.flatMap((row) => (isObject(row) ? Object.keys(row) : [])))];
     const rank = (key) => {
@@ -401,7 +418,7 @@ function DataTable({ rows, title, totalRecords }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(null);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(serverPaged ? 100 : 10);
   const [unit, setUnit] = useState("full");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -511,8 +528,8 @@ function DataTable({ rows, title, totalRecords }) {
     doc.text(title || "WMS Report", 14, 12);
     autoTable(doc, {
       head: [columns.map(labelFor)],
-      // The PDF base font has no rupee glyph, so write "Rs." instead of "₹".
-      body: sorted.map((row) => columns.map((key) => formatCell(row?.[key], key, "full").replace(/₹/g, "Rs. "))),
+      // The PDF base font has no rupee glyph, so write "" instead of "₹".
+      body: sorted.map((row) => columns.map((key) => formatCell(row?.[key], key, "full").replace(/₹/g, ""))),
       startY: 18,
       styles: { fontSize: 7 },
       headStyles: { fillColor: [79, 70, 229] },
@@ -611,7 +628,7 @@ function DataTable({ rows, title, totalRecords }) {
                 {columns.map((key, index) => (
                   <td key={key} className={isNumericKey(key) ? "is-num" : ""}>
                     {index === 0 && !isNumericKey(key)
-                      ? "Total"
+                      ? serverPaged ? "Page total" : "Total"
                       : totals[key] !== undefined ? formatCell(totals[key], key, unit) : ""}
                   </td>
                 ))}
@@ -621,13 +638,8 @@ function DataTable({ rows, title, totalRecords }) {
         </table>
       </div>
 
-      {totalRecords > rows.length && (
-        <div className="wms-ai-truncated">
-          Showing {rows.length} of {totalRecords} records.
-        </div>
-      )}
 
-      <div className="wms-ai-table-footer">
+      {!serverPaged && (<div className="wms-ai-table-footer">
         <span>
           {showFrom}–{showTo} of {sorted.length.toLocaleString("en-IN")}
           {query && ` (filtered from ${rows.length.toLocaleString("en-IN")})`}
@@ -645,7 +657,7 @@ function DataTable({ rows, title, totalRecords }) {
           <span>{safePage + 1} / {pageCount}</span>
           <button type="button" onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} aria-label="Next page"><FiChevronRight /></button>
         </div>
-      </div>
+      </div>)}
     </div>
   );
 }
@@ -789,7 +801,8 @@ function ResultChips({ response }) {
   const statuses = Array.isArray(meta.status) ? meta.status : [];
   const groupBy = Array.isArray(meta.groupBy) ? meta.groupBy : [];
   const summaryEntries = isObject(response?.summary) && !Array.isArray(response.summary)
-    ? Object.entries(response.summary).filter(([key, value]) => key !== "rows" && !isObject(value) && num(value) !== null)
+    ? Object.entries(response.summary).filter(([key, value]) =>
+      !["rows", "returnedRows"].includes(key) && !isObject(value) && num(value) !== null)
     : [];
   const hasPeriod = meta.fromDate || meta.toDate;
   if (!statuses.length && !groupBy.length && !hasPeriod && !summaryEntries.length) return null;
@@ -809,100 +822,73 @@ function ResultChips({ response }) {
   );
 }
 
-function Result({ response, question = "", onPick }) {
-  const q = question.toLowerCase();
-  const requestedChart = q.includes("pie") ? "PIE_CHART"
-    : q.includes("line") || q.includes("trend") ? "LINE_CHART"
-      : q.includes("bar") || q.includes("chart") ? "BAR_CHART" : null;
-
-  const modelType = String(response?.responseType || "TEXT").toUpperCase();
+function Result({ response, onSend }) {
+  const type = String(response?.responseType || "TEXT").toUpperCase();
   const data = response?.data;
   const rows = rowsFrom(data).filter(isObject);
   const chartRows = rows.length ? rows : chartRowsFromLabels(data);
-  const responseType = CHART_RESPONSE_TYPES.includes(modelType)
-    ? modelType
-    : requestedChart && rows.length > 1 ? requestedChart : modelType;
-  const isChart = CHART_RESPONSE_TYPES.includes(responseType);
+  const isChart = CHART_RESPONSE_TYPES.includes(type);
+  const isClarification = type === "CLARIFICATION";
+  const isDetailObject = type === "DETAIL" && isObject(data) && !Array.isArray(data) && !rows.length;
+  const warnings = (response?.warnings || []).map((code) => WARNING_TEXT[code]).filter(Boolean);
+  const explanation = response?.summary?.explanation;
 
+  const pagination = response?.pagination;
+  const serverPaged = Boolean(pagination?.hasNext || pagination?.page);
   const first = rows[0];
-  const single = rows.length === 1;
+  const single = rows.length === 1 && !serverPaged;
   const isBill = single && ("billNumber" in first || "billSeqId" in first);
   const isKpiRow = single && !isBill && !("category" in first) && !("status" in first)
     && Object.keys(first).some(isNumericKey);
-  const detailObject = responseType === "DETAIL" && isObject(data) && !Array.isArray(data) && !rows.length;
 
-  const pagination = response?.pagination;
-  const totalRecords = num(pagination?.total ?? pagination?.totalRecords ?? response?.summary?.recordCount) || 0;
+  // Buttons send immediately, using the query state of the answer they belong to.
+  const state = response?.summary?.queryState;
+  const sendFromHere = (text) => onSend(text, { state });
+  // Paging has its own buttons, so it is left out of the follow-up chips.
+  const followUps = (response?.summary?.followUps || []).filter((item) => !/^(next|previous) page$/.test(item.prompt));
+  const chipResponse = { ...response, summary: { ...response?.summary, followUps } };
 
-  const warnings = (Array.isArray(response?.warnings) ? response.warnings : [])
-    .map((code) => WARNING_TEXT[code]).filter(Boolean);
-  const footnote = typeof response?.message === "string" && response.message.length < 200 ? response.message : "";
-  const isClarification = modelType === "CLARIFICATION";
-
-  let body;
-  if (isClarification) {
-    body = (
-      <div className="wms-ai-state is-clarify">
-        <FiHelpCircle />
-        <div>
-          <h3>I need a little more detail</h3>
-          <p>{response?.message || "Please clarify your bill question."}</p>
-        </div>
-      </div>
-    );
-  } else if (detailObject) {
+  let body = null; // clarifications, errors and empty results only need the message
+  if (isDetailObject) {
     body = <BillCard row={data} />;
-  } else if (!rows.length && !chartRows.length) {
-    body = isObject(data) && Object.keys(data).length && !Array.isArray(data)
-      ? <KpiGrid row={data} />
-      : (
-        <div className="wms-ai-state">
-          <FiInbox />
-          <div>
-            <h3>No bills matched your query</h3>
-            <p>Try a wider date range, remove a filter, or check the DDO, department or vendor code.</p>
-          </div>
-        </div>
-      );
   } else if (isBill) {
     body = <BillCard row={first} />;
   } else if (isKpiRow) {
     body = <KpiGrid row={first} />;
-  } else if (isChart) {
+  } else if (isChart && chartRows.length) {
     body = (
       <>
-        <ChartCard rows={chartRows} initialType={responseType} />
+        <ChartCard rows={chartRows} initialType={type} />
         <details className="wms-ai-section" open>
           <summary>Underlying data <span>({chartRows.length} groups)</span></summary>
-          <DataTable rows={chartRows} title={response?.title || "wms-chart-data"} />
+          <DataTable rows={chartRows} title={response?.title || "wms-chart-data"} serverPaged={serverPaged} />
         </details>
       </>
     );
-  } else {
-    body = <DataTable rows={rows} title={response?.title || "wms-data"} totalRecords={totalRecords} />;
+  } else if (rows.length) {
+    body = <DataTable rows={rows} title={response?.title || "wms-data"} serverPaged={serverPaged} />;
+  } else if (isObject(data) && !Array.isArray(data) && Object.keys(data).length) {
+    body = <KpiGrid row={data} />;
   }
 
   return (
     <div className="wms-ai-result">
-      {!isClarification && (
-        <>
-          <div className="wms-ai-result-head">
-            <h2 className="wms-ai-result-title">{prettyTitle(response?.title) || "Result"}</h2>
-          </div>
-          <ResultChips response={response} />
-          {warnings.map((text) => (
-            <div className="wms-ai-notice" key={text}><FiAlertTriangle /> {text}</div>
-          ))}
-        </>
+      {body && (
+        <div className="wms-ai-result-head">
+          <h2 className="wms-ai-result-title">{prettyTitle(response?.title) || "Result"}</h2>
+        </div>
       )}
+      <ReplyMessage response={response} />
+      {body && !isClarification && <ResultChips response={response} />}
+      {warnings.map((text) => (
+        <div className="wms-ai-notice" key={text}><FiAlertTriangle /> {text}</div>
+      ))}
       {body}
-      <FollowUps response={response} onPick={onPick} />
-      {Array.isArray(response?.summary?.explanation) && (
+      <ServerPager response={response} onPage={sendFromHere} />
+      <FollowUps response={chipResponse} onPick={sendFromHere} />
+      {Array.isArray(explanation) && (
         <details className="wms-ai-why"><summary>How I understood this</summary>
-          <pre>{response.summary.explanation.join("\n")}</pre></details>
-      )}
-      {!isClarification && footnote && (
-        <p className="wms-ai-footnote"><FiDatabase /> {footnote}</p>
+          <pre>{explanation.join("\n")}</pre></details>
       )}
     </div>
   );
@@ -919,10 +905,7 @@ export default function AiAssistantPanel({ onClose, filters }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voiceSupported, setVoiceSupported] = useState(false);
-  const recognitionRef = useRef(null);
-  const voiceBaseRef = useRef("");
+  const [chatNumber, setChatNumber] = useState(0);
   const bodyRef = useRef(null);
   const inputRef = useRef(null);
   const lastQuestionRef = useRef("");
@@ -930,11 +913,7 @@ export default function AiAssistantPanel({ onClose, filters }) {
 
   const win = useFloatingWindow(expanded);
 
-  useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    setVoiceSupported(Boolean(SpeechRecognition));
-    return () => recognitionRef.current?.abort();
-  }, []);
+
 
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: "smooth" });
@@ -945,58 +924,23 @@ export default function AiAssistantPanel({ onClose, filters }) {
     inputRef.current?.focus();
   };
 
-  const toggleVoiceInput = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setError("Voice input is not supported in this browser. Please use Chrome or Edge.");
-      return;
-    }
-    if (listening) {
-      recognitionRef.current?.stop();
-      return;
-    }
-    const recognition = new SpeechRecognition();
-    recognition.lang = "en-IN";
-    recognition.interimResults = true;
-    recognition.continuous = false;
-    voiceBaseRef.current = question.trim();
-    recognition.onstart = () => {
-      setError("");
-      setListening(true);
-    };
-    recognition.onresult = (event) => {
-      const transcript = Array.from(event.results).map((result) => result[0]?.transcript || "").join(" ").trim();
-      setQuestion([voiceBaseRef.current, transcript].filter(Boolean).join(" "));
-    };
-    recognition.onerror = (event) => {
-      setListening(false);
-      if (event.error !== "aborted") {
-        setError(
-          event.error === "not-allowed"
-            ? "Microphone permission was denied. Allow microphone access and try again."
-            : "I could not hear that clearly. Please try again."
-        );
-      }
-    };
-    recognition.onend = () => setListening(false);
-    recognitionRef.current = recognition;
-    recognition.start();
-  };
-
-  const send = async (text, { retry = false } = {}) => {
+  const send = async (text, { retry = false, state } = {}) => {
     const value = String(text ?? question).trim();
     if (!value || busy) return;
     setBusy(true);
     setError("");
     lastQuestionRef.current = value;
-    rememberQuestion(value);
+    if (!/^(next|previous) page$/.test(value)) rememberQuestion(value);
     if (!retry) setMessages((items) => [...items, { role: "user", text: value }]);
     setQuestion("");
+    // The state may already be a string; stringifying it twice would break follow-ups.
+    const toText = (s) => (typeof s === "string" ? s : JSON.stringify(s));
+    if (state) queryStateRef.current = toText(state);
     try {
       const result = await askAiAssistant(value, { conversationId, queryState: queryStateRef.current });
       setMessages((items) => [...items, { role: "assistant", response: result.data, question: value }]);
-      const state = result.data?.summary?.queryState;
-      if (state) queryStateRef.current = JSON.stringify(state);
+      const nextState = result.data?.summary?.queryState;
+      if (nextState) queryStateRef.current = toText(nextState);
       if (result.data?.conversationId) setConversationId(result.data.conversationId);
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Unable to reach the AI service.");
@@ -1011,7 +955,7 @@ export default function AiAssistantPanel({ onClose, filters }) {
   };
 
   const newChat = () => {
-    recognitionRef.current?.abort();
+    setChatNumber((value) => value + 1); // remounts VoiceControls, which cancels a recording
     setMessages([]);
     setConversationId(null);
     setError("");
@@ -1081,7 +1025,7 @@ export default function AiAssistantPanel({ onClose, filters }) {
             <div className="wms-ai-user-message" key={index}>{item.text}</div>
           ) : (
             <div className="wms-ai-assistant-message" key={index} data-msg={index}>
-              <Result response={item.response} question={item.question} onPick={pick} />
+              <Result response={item.response} onSend={send} />
             </div>
           )
         )}
@@ -1117,16 +1061,16 @@ export default function AiAssistantPanel({ onClose, filters }) {
           placeholder="Ask a bill question…"
           aria-label="Ask a bill question"
         />
-        <button
-          type="button"
-          className={`wms-ai-voice-btn ${listening ? "is-listening" : ""}`}
-          onClick={toggleVoiceInput}
-          disabled={!voiceSupported || busy}
-          title={voiceSupported ? (listening ? "Stop listening" : "Ask using your voice") : "Voice input is not supported in this browser"}
-          aria-label={listening ? "Stop voice input" : "Start voice input"}
-        >
-          {listening ? <FiMicOff /> : <FiMic />}
-        </button>
+        <VoiceControls
+          key={chatNumber}
+          busy={busy}
+          onDictate={(text) => {
+            setQuestion((current) => [current.trim(), text].filter(Boolean).join(" "));
+            inputRef.current?.focus();
+          }}
+          onAsk={(text) => (busy ? setQuestion(text) : send(text))}
+          onError={setError}
+        />
         <button type="submit" className="wms-ai-send-btn" disabled={busy || !question.trim()}>
           Ask <FiSend />
         </button>

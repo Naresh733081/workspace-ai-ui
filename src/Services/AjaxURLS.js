@@ -18,3 +18,5 @@ export const EXPORT_CURRENT_FY_BILLS = API_URL + "/dashboard/bills/export";
 export const GET_EXCEL_BILLS_REPORT = API_URL + "/dashboard/excelDownload";
 export const GET_CSV_BILLS_REPORT = API_URL + "/dashboard/csvDownload";
 export const AI_CHAT = API_URL + "/ai/chat";
+export const AI_CLOUD_MODEL_CHAT = API_URL + "/ai/model/chat";
+export const AI_CLOUD_VOICE_MODEL_TRANSCIBE = API_URL + "/ai/voice/transcribe";

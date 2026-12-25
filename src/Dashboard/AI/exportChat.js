@@ -4,7 +4,7 @@ import { autoTable } from "jspdf-autotable";
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 // jsPDF's built-in font has no rupee glyph.
-const pdfText = (v) => String(v ?? "").replace(/₹/g, "Rs. ");
+const pdfText = (v) => String(v ?? "").replace(/₹/g, "");
 
 function saveBlob(blob, name) {
   const link = document.createElement("a");
