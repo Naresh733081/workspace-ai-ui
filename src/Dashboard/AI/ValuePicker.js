@@ -23,7 +23,7 @@ const KINDS = [
   K("Execution department", "(?:(?:execution|executing|exec) )?(?<!sanction )(?<!sanctioning )(?:department|dept)", "execDepts", deptValue, withName, (v) => `execution department ${v}`),
   K("Scheme", "scheme", "schemes", self, self, (v) => `scheme "${v}"`),
   K("Fund type", "fund type", "fundTypes", self, self, (v) => `fund type "${v}"`),
-  K("Bill type", "bill type", "billTypes", (o) => String(o.code), (o) => o.name, (v) => `bill type ${v}`),
+  K("Bill type", "bill type", "billTypes", (o) => String(o.name), (o) => o.name, (v) => `bill type ${v}`),
 ];
 
 // Words that mean the question is about grouping or comparing, not about one value.
