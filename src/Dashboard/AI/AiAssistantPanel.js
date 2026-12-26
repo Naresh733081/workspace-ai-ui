@@ -266,6 +266,139 @@ function LongTextCell({ text, label }) {
   );
 }
 
+/* ---------- Contractors: array-style names + CSV ids → chips ---------- */
+
+const PLACEHOLDERS = new Set(["", "null", "undefined", "nan", "-"]);
+
+// Trims a value and drops placeholders such as null, NULL or "-".
+const cleanItem = (value) => {
+  const text = String(value ?? "").replace(/^"+|"+$/g, "").trim();
+  return PLACEHOLDERS.has(text.toLowerCase()) ? "" : text;
+};
+
+// Handles '{"a","b"}', a real array, or "1,2". Quoted items may contain commas.
+const parseList = (raw) => {
+  if (raw === null || raw === undefined) return [];
+  if (Array.isArray(raw)) return raw.map(cleanItem).filter(Boolean);
+  const text = String(raw).trim().replace(/^\{/, "").replace(/\}$/, "");
+  const items = [];
+  const re = /"((?:[^"\\]|\\.)*)"|([^,"]+)|"/g; // last alternative absorbs a stray quote
+  let match;
+  while ((match = re.exec(text))) {
+    const value = (match[1] ?? match[2] ?? "").replace(/\\"/g, '"');
+    const cleaned = cleanItem(value);
+    if (cleaned) items.push(cleaned);
+  }
+  return items;
+};
+
+// "1000584131-GUNDALA SURESH REDDY" → { id, name }. Names without a numeric prefix keep the whole text.
+const splitContractor = (item) => {
+  const dash = item.indexOf("-");
+  if (dash > 0 && /^\d+$/.test(item.slice(0, dash).trim())) {
+    return { id: item.slice(0, dash).trim(), name: item.slice(dash + 1).trim() };
+  }
+  return { id: "", name: item };
+};
+
+const contractorItems = (names, ids) => {
+  const idList = parseList(ids);
+  const fromNames = parseList(names).map(splitContractor);
+
+  if (!fromNames.length) return idList.map((id) => ({ id, name: "" }));
+
+  const matched = fromNames.map((contractor, index) => ({
+    ...contractor,
+    id: contractor.id || idList[index] || "",
+  }));
+  const leftover = idList.slice(fromNames.length).map((id) => ({ id, name: "" }));
+  return [...matched, ...leftover];
+};
+
+function ContractorCell({ names, ids }) {
+  const items = useMemo(() => contractorItems(names, ids), [names, ids]);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  if (!items.length) return <span className="wms-ai-muted">-</span>;
+
+  const shown = items.slice(0, 2);
+  const extra = items.length - shown.length;
+  const q = query.trim().toLowerCase();
+  const matches = q
+    ? items.filter((c) => `${c.id} ${c.name}`.toLowerCase().includes(q))
+    : items;
+
+  const closeDialog = () => { setOpen(false); setQuery(""); };
+
+  return (
+    <>
+      <div className="wms-ai-contractors">
+        {shown.map((c, index) => (
+          <span className="wms-ai-contractor" key={`${c.id}-${index}`} title={c.name || c.id}>
+            <span className="wms-ai-contractor-name">{c.name || c.id}</span>
+            {c.name && c.id && <span className="wms-ai-contractor-id">{c.id}</span>}
+          </span>
+        ))}
+        {extra > 0 && (
+          <button type="button" className="wms-ai-contractor-more" onClick={() => setOpen(true)}>
+            +{extra} more
+          </button>
+        )}
+      </div>
+
+      {open && createPortal(
+        <div className="wms-ai-dialog-backdrop" onMouseDown={closeDialog}>
+          <div
+            className="wms-ai-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Contractors (${items.length})`}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="wms-ai-dialog-head">
+              <strong>Contractors <span className="wms-ai-muted">({items.length})</span></strong>
+              <button type="button" className="wms-ai-dialog-close" onClick={closeDialog} aria-label="Close">
+                <FiX />
+              </button>
+            </div>
+            <div className="wms-ai-dialog-search">
+              <FiSearch />
+              <input
+                autoFocus
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search contractors…"
+                aria-label="Search contractors"
+              />
+            </div>
+            <ul className="wms-ai-contractor-list">
+              {matches.map((c, index) => (
+                <li key={`${c.id}-${index}`}>
+                  <span className="wms-ai-contractor-avatar">{(c.name || c.id || "?").charAt(0)}</span>
+                  <span className="wms-ai-contractor-text">
+                    <span className="wms-ai-contractor-name">{c.name || "—"}</span>
+                    {c.id && <span className="wms-ai-contractor-id">{c.id}</span>}
+                  </span>
+                </li>
+              ))}
+              {!matches.length && <li className="wms-ai-muted">No contractors match.</li>}
+            </ul>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
 const inr = (n, digits = 2) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 const crore = (n) =>
@@ -540,7 +673,9 @@ function DataTable({ rows, title, serverPaged }) {
     return () => document.removeEventListener("mousedown", close);
   }, [menuOpen]);
 
-  const columns = allColumns.filter((key) => !hidden.has(key));
+  const columns = allColumns.filter(
+    (key) => !hidden.has(key) && !(key === "contractorId" && allColumns.includes("contractorName"))
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -742,6 +877,13 @@ function DataTable({ rows, title, serverPaged }) {
                 {columns.map((key, index) => {
                   const value = row?.[key];
                   const n = num(value);
+                  if (key === "contractorName") {
+                    return (
+                      <td key={key} className={index === 0 ? "is-first" : ""}>
+                        <ContractorCell names={row?.contractorName} ids={row?.contractorId} />
+                      </td>
+                    );
+                  }
                   return (
                     <td
                       key={key}
