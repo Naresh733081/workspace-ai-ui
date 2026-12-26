@@ -13,6 +13,7 @@ import {
   FiChevronRight,
   FiChevronUp,
   FiColumns,
+  FiCopy,
   FiDatabase,
   FiDownload,
   FiFileText,
@@ -30,6 +31,7 @@ import {
   FiSearch,
   FiSend,
   FiTrendingUp,
+  FiX,
 } from "react-icons/fi";
 import { askAiAssistant } from "../../Services/aiAssistantService";
 import "./AiAssistantPanel.css";
@@ -42,6 +44,7 @@ import Presets, { rememberQuestion } from "./Presets";
 import "./upgrades.css";
 import VoiceControls from "./VoiceControls";
 import { ReplyMessage, ServerPager } from "./AssistantReply";
+import { createPortal } from "react-dom";
 
 /* ==========================================================================
    Constants
@@ -192,6 +195,76 @@ const isAmountKey = (key) => /amount|deduction|agreementValue/i.test(String(key)
 const isCountKey = (key) => /^(billCount|paidCount|unpaidCount|count|recordCount|groups)$/i.test(String(key));
 const isNumericKey = (key) => isAmountKey(key) || isCountKey(key);
 const isStatusKey = (key) => /^(billStatusDescription|paidStatus|status|billStatus)$/.test(String(key));
+// Text columns that can hold long strings: they get a capped height and scroll inside the cell.
+const isLongTextKey = (key) => /contractor|name|description/i.test(String(key));
+// Shows the text in the cell. Long text gets an expand button that opens the full text in a dialog.
+function LongTextCell({ text, label }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const isLong = text.length > 40;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <>
+      <span className="wms-ai-longtext">
+        <span className="wms-ai-longtext-body">{text}</span>
+        {isLong && (
+          <button
+            type="button"
+            className="wms-ai-expand-btn"
+            onClick={() => setOpen(true)}
+            aria-label={`View full ${label}`}
+            title="View full text"
+          >
+            <FiMaximize2 />
+          </button>
+        )}
+      </span>
+
+      {open && createPortal(
+        <div className="wms-ai-dialog-backdrop" onMouseDown={() => setOpen(false)}>
+          <div
+            className="wms-ai-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={label}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="wms-ai-dialog-head">
+              <strong>{label}</strong>
+              <div className="wms-ai-dialog-actions">
+                <button type="button" className="wms-ai-tool-btn" onClick={copy}>
+                  <FiCopy /> {copied ? "Copied" : "Copy"}
+                </button>
+                <button type="button" className="wms-ai-dialog-close" onClick={() => setOpen(false)} aria-label="Close">
+                  <FiX />
+                </button>
+              </div>
+            </div>
+            <div className="wms-ai-dialog-body">{text}</div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
 
 const inr = (n, digits = 2) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
@@ -678,10 +751,14 @@ function DataTable({ rows, title, serverPaged }) {
                       {barKey === key && n !== null && (
                         <span className="wms-ai-cell-bar" style={{ width: `${Math.max(2, (n / barMax) * 100)}%` }} />
                       )}
-                      <span className="wms-ai-cell-text">
-                        {isStatusKey(key) && value
-                          ? <span className={`wms-ai-badge tone-${statusTone(value)}`}>{String(value)}</span>
-                          : tableText(value, key, unit)}
+                      <span className={`wms-ai-cell-text ${isLongTextKey(key) ? "is-clamped" : ""}`}>
+                        {isStatusKey(key) && value ? (
+                          <span className={`wms-ai-badge tone-${statusTone(value)}`}>{String(value)}</span>
+                        ) : isLongTextKey(key) && value != null && String(value).trim() !== "" ? (
+                          <LongTextCell text={String(value)} label={labelFor(key)} />
+                        ) : (
+                          tableText(value, key, unit)
+                        )}
                       </span>
                     </td>
                   );
